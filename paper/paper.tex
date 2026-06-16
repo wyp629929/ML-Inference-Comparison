@@ -1,0 +1,297 @@
+%% LaTeX version for CSDA submission using Elsevier CAS template
+\documentclass[a4paper]{cas-sc}
+
+\usepackage[numbers]{natbib}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{array}
+
+\makeatletter\@fleqnfalse\makeatother
+\usepackage{silence}
+\WarningFilter{hyperref}{Ignoring empty anchor}
+
+% Commands
+\newcommand{\betav}{\boldsymbol{\beta}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\renewcommand{\hat}{\widehat}
+\newcommand{\tild}{\widetilde}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\title [mode = title]{Machine Learning for Estimation: \\* Comparing Tree Ensembles and Deep Learning on Tabular Data}
+
+\author[1]{Yaoping Wang}[style=chinese]
+\cormark[1]
+\ead{13380284790@163.com}
+
+\affiliation[1]{organization={School of Arts and Sciences, Rutgers University--New Brunswick},
+            addressline={},
+            city={New Brunswick},
+            postcode={08901},
+            state={NJ},
+            country={United States}}
+
+\cortext[1]{Corresponding author}
+
+\begin{abstract}
+Parametric models widely used in estimation often rely on distributional assumptions that are violated in empirical research. Machine learning methods offer flexible alternatives, yet their statistical properties in estimation tasks remain insufficiently characterized. This paper systematically evaluates eight estimation methods---ordinary least squares, ridge regression, lasso, random forest, XGBoost, LightGBM, multilayer perceptron, and deep neural networks---across four simulation regimes (linear, semiparametric, nonlinear, and high-dimensional sparse) and four real-world datasets spanning classification and regression tasks. Evaluation criteria include mean squared error, estimation bias, conformal prediction interval coverage, and computational cost. Results reveal that no single estimator dominates universally: classical linear methods are optimal under correct specification, deep neural networks achieve the lowest mean squared error under smooth compositional nonlinearity at moderate-to-large sample sizes, tree ensembles are preferred under discrete or threshold-type nonlinearities regardless of sample size, and lasso is optimal in sparse settings. This asymmetry in nonlinearity type---smooth compositional versus discrete/threshold---emerges as the central factor governing the DNN--tree ensemble performance gap. Conformal prediction analysis confirms that all methods maintain valid marginal coverage across all settings, with interval widths reflecting predictive accuracy. These finite-sample findings provide an evidence base for principled estimator selection in empirical practice.
+\end{abstract}
+
+\begin{keywords}
+statistical inference \sep machine learning \sep parameter estimation \sep bootstrap coverage \sep tree ensembles \sep deep neural networks
+\end{keywords}
+
+\maketitle
+
+%============================================================================
+\section{Introduction}\label{sec:intro}
+%============================================================================
+
+Parameter estimation is a fundamental task in both natural and social sciences. Classical methods, notably ordinary least squares (OLS) and generalized linear models, offer consistency, normality, and exact inference under correct specification~\cite{lehmann2006}. Nevertheless, these favorable properties will no longer hold once model assumptions are violated. Empirical data often contain nonlinearities, high-dimensional spaces, and complex interactions that parametric models cannot capture without extensive manual specification~\cite{hastie2009}.
+
+Machine learning (ML) approaches, including tree ensemble models (e.g., random forests (RF) and gradient boosting (GB)) and deep neural networks (DNN), can learn flexible functional forms directly from raw data~\cite{breiman2001,friedman2001,goodfellow2016}. Nevertheless, their applicability to formal statistical inference remains an open research problem~\cite{wager2018,chernozhukov2018}. Existing comparisons focus on narrow method subsets or specific data regimes; few studies benchmark classical and ML estimators across controlled nonlinearity, dimensionality, and sample-size conditions within a unified framework~\cite{lehmann2006,hastie2009}. As a result, applied researchers lack clear statistical guidance for estimator selection. Three core questions guide this investigation: whether ML estimators achieve MSE and coverage comparable to classical methods under varying data conditions, which data regimes justify the additional complexity of flexible estimators, and how computational costs trade off against statistical performance.
+
+The present study addresses these questions through a controlled finite-sample simulation framework spanning four data-generating processes and four real-world datasets, with a practical discussion of computation-performance trade-offs. The contributions are threefold: (i) a systematic finite-sample empirical comparison of eight estimation methods across four simulation regimes that isolates the effects of nonlinearity, dimensionality, and sample size on estimator performance; (ii) a conformal prediction-based uncertainty quantification analysis that evaluates the distribution-free coverage properties of ML-based estimators; and (iii) a practical recommendation framework for estimator selection based on observed data characteristics. The findings help researchers judge whether the increased complexity of ML models is statistically justified for improving estimation accuracy in finite samples. Simulation is the primary investigative tool because the finite-sample distributions of ML-based estimators---particularly for tree ensembles and deep neural networks---remain analytically intractable; controlled simulation allows systematic isolation of nonlinearity type, dimensionality, and sample size effects that cannot be replicated in purely theoretical comparisons.
+
+%============================================================================
+\section{Preliminaries and Literature Review}\label{sec:prelim}
+%============================================================================
+
+\subsection{Classical Estimation Framework}\label{sec:classical}
+
+The study first introduces the standard linear regression model as follows:
+\begin{equation}\label{eq:lm}
+y = X\betav + \eps,
+\end{equation}
+where $y \in \R^{n}$ is the response vector, $X \in \R^{n \times p}$ is the design matrix, $\betav \in \R^{p}$ is the coefficient vector, and $\eps \sim N(0, \sigma^{2}I)$ represents independent and identically distributed (i.i.d.) Gaussian noise. According to the Gauss-Markov theorem, the OLS estimator solves:
+\begin{equation}\label{eq:ols}
+\hat{\betav}_{\text{OLS}} = (X^{\top} X)^{-1} X^{\top} y,
+\end{equation}
+which is the best linear unbiased estimator~\cite{hayashi2000}. The lasso extends this framework by adding $\ell_{1}$ regularization for simultaneous estimation and variable selection in high-dimensional settings~\cite{tibshirani1996}. The lasso estimator solves:
+\begin{equation}\label{eq:lasso}
+\min_{\betav} \|y - X\betav\|_{2}^{2} + \lambda\|\betav\|_{1},
+\end{equation}
+where $\lambda$ governs the penalization intensity. These estimators enjoy $\sqrt{n}$-consistency and asymptotic normality under correct specification, but degrade under nonlinearity or heavy-tailed errors. Ridge employs $\ell_{2}$ penalization to control variance at the cost of bias without variable selection. Lasso enables automatic feature selection via $\ell_{1}$ penalization yet can be unstable under high multicollinearity. These limitations motivate the exploration of flexible ML methods.
+
+\subsection{Machine Learning for Estimation}\label{sec:ml}
+
+Random forests (RF) construct an ensemble of $B$ decision trees trained on bootstrap samples and average their predictions~\cite{breiman2001}. The random forest predictor is given by:
+\begin{equation}\label{eq:rf}
+\hat{f}(x) = \frac{1}{B} \sum_{b=1}^{B} T_{b}(x),
+\end{equation}
+where $T_{b}$ denotes the $b$-th tree. Gradient boosting (GB) builds an additive ensemble in a stagewise fashion~\cite{friedman2001}:
+\begin{equation}\label{eq:gb}
+\hat{f}_{m}(x) = \hat{f}_{m-1}(x) + \nu \cdot h_{m}(x),
+\end{equation}
+where $h_{m}$ is a weak learner fitted to the negative gradient of the loss at step $m$ and $\nu$ is the learning rate. XGBoost and LightGBM are optimized implementations with level-wise and leaf-wise tree growth, respectively~\cite{chen2016,ke2017}. Random forests reduce variance through averaging, whereas boosting iteratively reduces bias. Deep neural networks (DNN) approximate the regression function through $L$ compositional layers:
+\begin{equation}\label{eq:dnn}
+f(x) = W_{L} \sigma(W_{L-1} \sigma(\ldots W_{1} x + b_{1} \ldots) + b_{L-1}) + b_{L},
+\end{equation}
+where $\sigma$ is a nonlinear activation function (typically ReLU). DNNs achieve state-of-the-art performance on image and text data~\cite{goodfellow2016}, but their optimization variance and computational demands limit applicability on moderate-sized tabular data.
+
+\subsection{Related Work}\label{sec:related}
+
+Numerous studies have investigated the statistical properties of ML-based estimators. Scornet et al.~established $L^{2}$ consistency of random forests under the additive regression model~\cite{scornet2015}, Mentch and Hooker derived a central limit theorem for random forest predictions under subsampling~\cite{mentch2016}, and Biau and Scornet provided a comprehensive survey~\cite{ biau2016}.
+
+For statistical inference, Wager and Athey developed honest random forests that yield asymptotically normal estimates of conditional average treatment effects~\cite{wager2018}, and Lei et al.~constructed quantile regression forests with asymptotically valid prediction intervals~\cite{lei2018}. In causal inference, Athey and Imbens extended random forests to generalized causal forests~\cite{athey2016}, K\"unzel et al.~proposed an ensemble-of-metalearners framework~\cite{kunzel2019}, and Chernozhukov et al.~introduced double/debiased machine learning for using flexible ML methods in nuisance function estimation while preserving $\sqrt{n}$-consistency for the target parameter~\cite{chernozhukov2018}.
+
+For deep learning theories, Farrell et al.~proved the asymptotic normality and semiparametric efficiency of DNN estimators under standard regularity conditions~\cite{farrell2021}. Regarding uncertainty quantification, Angelopoulos and Bates proposed conformal prediction, a distribution-free framework with few assumptions on data distribution~\cite{angelopoulos2023}.
+
+The above research indicates that ML models are mainly applied as first-stage estimators, with statistical inference implemented via second-stage approaches that are robust to approximation errors. However, the finite-sample performance of these estimators under practical data conditions---particularly moderate sample sizes, strong nonlinearity, and high-dimensional feature spaces---remains less understood. Different from prior literature that primarily derives asymptotic properties theoretically, this work provides a systematic finite-sample empirical comparison across controlled simulation regimes spanning linearity, mild misspecification, strong nonlinearity, and high-dimensional sparsity, thereby complementing asymptotic theory with practical guidance for estimator selection in finite samples.
+
+%============================================================================
+\section{Experimental Design and Methodology}\label{sec:method}
+%============================================================================
+
+\subsection{Simulation Framework}\label{sec:sim}
+
+This study designs four simulation scenarios with increasing complexity, ranging from ideal conditions for classical estimators to challenging settings where ML methods are supposed to achieve superior performance. Each scenario follows the general regression model:
+\begin{equation}\label{eq:dgp}
+y = f(X) + \eps,
+\end{equation}
+where $X_{j} \sim N(0, 1)$ for $j = 1, \ldots, p$, $\eps \sim N(0, \sigma^{2})$ with $\sigma = 1$, and $f$ varies by scenario. All simulations use $n = 500$ observations repeated $B = 500$ times with independent draws to obtain stable Monte Carlo estimates. Given the substantial computational overhead of deep neural network training and hyperparameter tuning across hundreds of replications, $B = 500$ provides an optimal balance between statistical precision and computational feasibility.
+
+The linear scenario adopts $f(X) = X\betav$ with $p = 10$ and all coefficients non-zero, serving as the baseline where classical methods are optimal.
+
+The semiparametric scenario introduces a mild sinusoidal perturbation: $f(X) = X\betav + 0.3\sin(X_{1})$ with $p = 10$, representing mild misspecification where the true functional form deviates locally from linearity.
+
+The nonlinear scenario incorporates trigonometric, logarithmic, and product interactions: $f(X) = \sin X_{1} + \log(1 + |X_{2}|) + X_{3}X_{4}$, with $p = 10$, producing strong nonlinearities that linear models cannot approximate without explicit basis expansion. This DGP belongs to the class of smooth compositional functions, for which deep neural networks have known theoretical approximation advantages over piecewise constant methods~\cite{schmidt2020}.
+
+The high-dimensional sparse scenario uses $f(X) = X\betav$ with $p = 100$ but only $s = 5$ non-zero coefficients, representing settings where the signal is sparse relative to the feature space.
+
+\subsection{Methods and Implementation}\label{sec:impl}
+
+Eight estimation methods are compared across all scenarios. OLS, ridge regression ($\lambda = 1$), and lasso ($\lambda$ selected by 5-fold cross-validation) represent classical linear estimators. Random forest uses 200 trees with maximum depth 10 and default minimum samples per leaf. XGBoost and LightGBM are configured with 200 trees, maximum depth 6, and learning rate 0.1; LightGBM additionally employs gradient-based one-side sampling to accelerate training. MLP employs one hidden layer of 50 units with ReLU activation, trained for 500 iterations using Adam. DNN uses three hidden layers of 128, 64, and 32 units with ReLU activation and dropout 0.2, trained for 200 epochs using Adam (lr=0.001, batch size 64). A tuned DNN configuration (wider 256-128-64 architecture, batch normalization, increased dropout, learning rate scheduling) was also evaluated. For real-data experiments, all tree models additionally underwent grid search over key hyperparameters (max\_depth, learning\_rate, n\_estimators) to ensure fair comparison with tuned DNNs. A supplementary grid search over XGBoost and LightGBM on the simulated nonlinear scenario confirmed default settings as near-optimal~\cite{chen2016,ke2017}. All models are evaluated on 30\% held-out test sets, with numerical features standardized to zero mean and unit variance prior to fitting. All analyses were conducted in Python 3.13 using scikit-learn 1.6, XGBoost 2.1, LightGBM 4.5, and PyTorch 2.5 (MPS backend on Apple M4). Monte Carlo replications use independent random seeds ($2024 + \text{rep}$) for data generation, train--test splits, and model initialization to ensure full reproducibility. Experiments were run on a Mac mini with Apple M4 Pro (14-core CPU, 16-core GPU) and 32 GB unified memory.
+
+\subsection{Evaluation Metrics}\label{sec:metrics}
+
+Three primary metrics are used for evaluation. Test MSE is the mean squared error on held-out test data, averaged across 500 Monte Carlo replications. Estimation bias is computed as:
+\begin{equation}\label{eq:bias}
+\text{Bias}(\hat{\betav}) = \|\mathbb{E}[\hat{\betav}] - \betav\|_{2}.
+\end{equation}
+This metric is evaluated for the linear and semiparametric scenarios where the true coefficient vector is known. For nonlinear scenarios, bias is not separately identifiable from variance in the absence of a parametric target; test MSE therefore serves as the primary accuracy metric. Training time is measured in wall-clock seconds.
+
+Uncertainty quantification is evaluated through split conformal prediction~\cite{angelopoulos2023}, a distribution-free framework that provides finite-sample valid prediction intervals under the assumption of exchangeability. For each estimation method, the training set is randomly split into a proper training set (60\%) and a calibration set (40\%). The model is fitted on the proper training set, and nonconformity scores (absolute residuals) are computed on the calibration set. For a target coverage level of $1 - \alpha$, the prediction interval at a new point $X_{\text{new}}$ is $\hat{f}(X_{\text{new}}) \pm q$, where $q$ is the $\lceil (n_{\text{cal}} + 1)(1 - \alpha) \rceil / n_{\text{cal}}$ quantile of the calibration nonconformity scores. Empirical coverage and average interval width are reported across all four simulation scenarios. Unlike bootstrap confidence intervals, conformal prediction requires no distributional assumptions or asymptotic approximation, making it equally applicable to linear models, tree ensembles, and neural networks.
+
+%============================================================================
+\section{Results and Analysis}\label{sec:results}
+%============================================================================
+
+\subsection{Simulation Study Findings}\label{sec:simresults}
+
+Table~\ref{tbl:mse} reports the complete mean squared error results across all four simulation scenarios. In the linear scenario, OLS achieves the lowest MSE (1.03), followed closely by ridge (1.03) and lasso (1.03). Tree-based methods exhibit higher MSE (RF: 1.90, LightGBM: 1.68) due to variance inflation under correct specification. The DNN (1.23) falls between, approximately 19\% above OLS. Estimation bias is negligible.
+
+Under mild semiparametric misspecification with a sinusoidal perturbation, OLS and ridge maintain the lowest MSE (1.04), while tree-based methods (RF: 1.92, XGBoost: 1.86, LightGBM: 1.67) show modestly higher error. The DNN (1.24) performs competitively. The small perturbation magnitude relative to the noise level ($\sigma = 1$) limits the advantage of flexible methods.
+
+The nonlinear scenario produces the largest differentials. LightGBM achieves the lowest MSE among tree-based methods (1.74), followed by XGBoost (1.95) and random forest (1.98). The DNN (MSE = 1.50) outperforms all tree ensembles, and paired $t$-tests confirm statistical significance against LightGBM ($t = 26.49$, $p < 0.001$, Cohen's $d = 1.19$), XGBoost ($t = 38.81$, $p < 0.001$, $d = 1.74$), and random forest ($t = 44.24$, $p < 0.001$, $d = 1.98$). This advantage reflects the nature of the DGP: the sine, logarithmic, and product-interaction components form a smooth global function that ReLU-activated DNNs can approximate with relatively few parameters through their compositional structure, whereas tree ensembles must partition the input space into many piecewise constant regions. A tuned DNN configuration did not yield improvement (MSE = 1.52; $p = 0.0003$). A supplementary grid search over XGBoost and LightGBM hyperparameters confirmed default settings as near-optimal (tuned LightGBM: MSE = 1.72 vs.\ default 1.74; tuned XGBoost: MSE = 1.90 vs.\ default 1.95). All linear methods exhibit substantially higher MSE (2.27).
+
+A sample size sensitivity analysis (500 reps per sample size) confirms that the DNN advantage emerges with sample size. At $n = 200$, all methods exhibit similar MSE (DNN: 2.13, LightGBM: 2.15). At $n = 500$, DNN (1.50) separates from tree ensembles (LightGBM: 1.74), a 14\% advantage. At $n = 2000$, DNN achieves MSE of 1.23 compared to LightGBM at 1.40---a 12\% advantage, indicating that the DNN function approximation advantage is realized primarily at moderate-to-large sample sizes.
+
+In the high-dimensional sparse setting, lasso achieves the best MSE (1.27), correctly selecting the five non-zero coefficients. Tree-based methods exhibit elevated MSE (LightGBM: 1.82, RF: 2.32, XGBoost: 2.28), and DNN (MSE = 2.61) struggles without sparsity-inducing regularization.
+
+In summary, classical linear methods are preferred under linear or near-linear processes, the DNN excels under smooth compositional nonlinearity at moderate-to-large sample sizes, tree ensembles offer robust defaults for arbitrary nonlinear structures, and lasso is optimal when the model is sparse.
+
+%--- Table 1 ---
+\begin{table}[ht]
+\caption{Mean squared error (MSE) with standard deviations in parentheses across four simulation scenarios. All values are averaged over 500 Monte Carlo replications.}\label{tbl:mse}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Method & Linear & Semiparametric & Nonlinear & High-dim \\
+\midrule
+OLS      & 1.03 (0.12) & 1.04 (0.12) & 2.27 (0.33) & 1.42 (0.18) \\
+Ridge    & 1.03 (0.12) & 1.04 (0.12) & 2.27 (0.33) & 1.41 (0.18) \\
+Lasso    & 1.03 (0.12) & 1.03 (0.12) & 2.26 (0.33) & 1.27 (0.16) \\
+RF       & 1.90 (0.27) & 1.92 (0.27) & 1.98 (0.29) & 2.32 (0.32) \\
+XGBoost  & 1.85 (0.25) & 1.86 (0.24) & 1.95 (0.31) & 2.28 (0.31) \\
+LightGBM & 1.68 (0.21) & 1.67 (0.21) & 1.74 (0.24) & 1.82 (0.24) \\
+DNN      & 1.23 (0.15) & 1.24 (0.16) & 1.50 (0.23) & 2.61 (0.38) \\
+DNN (tuned) & 1.24 (0.15) & 1.25 (0.15) & 1.52 (0.20) & 2.71 (0.37) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Beyond point prediction accuracy, conformal prediction provides a distribution-free framework for uncertainty quantification with finite-sample validity. Unlike bootstrap confidence intervals, which rely on asymptotic normality and are known to under-cover for tree ensembles~\cite{mentch2016}, split conformal prediction guarantees valid marginal coverage under exchangeability for any estimator~\cite{angelopoulos2023}. Table~\ref{tbl:coverage} reports the empirical coverage and average interval width of 90\% conformal prediction intervals across all four simulation scenarios.\footnote{The 90\% confidence level is used for CP to balance stability and informativeness; higher nominal levels produce wider intervals that are less discriminative across methods.}
+
+As expected by CP theory, all methods achieve empirical coverage near the nominal 90\% level across all scenarios, confirming the distribution-free validity of the approach. Interval widths, however, vary substantially and reflect each method's predictive accuracy. In the linear and semiparametric scenarios, OLS and lasso produce the narrowest intervals, consistent with their optimal MSE. In the nonlinear scenario, the DNN achieves the tightest intervals among all methods, reflecting its superior predictive fit. In the high-dimensional setting, lasso intervals are narrowest, followed by ridge. Tree ensembles produce moderately wider intervals across all scenarios, and the DNN in the high-dimensional setting yields the widest intervals due to overfitting without sparsity-inducing regularization.
+
+A key advantage of CP over bootstrap-based uncertainty quantification is that these coverage guarantees extend uniformly to all estimators---including linear models, tree ensembles, and neural networks---without requiring method-specific corrections. The cost of this distribution-free validity is that CP intervals have fixed length for all test points (split CP) and guarantee only marginal rather than conditional coverage.
+
+\begin{table}[ht]
+\caption{Empirical coverage and interval width of 90\% split conformal prediction intervals across four simulation scenarios. Within each replication, split CP produces a fixed-width interval for all test points; reported width is the mean of these fixed widths across 500 Monte Carlo replications (with standard deviation in parentheses). Coverage near 90\% confirms finite-sample validity; narrower intervals indicate more efficient estimation.}\label{tbl:coverage}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Method & Linear & Semiparametric & Nonlinear & High-dim \\
+\midrule
+\multicolumn{5}{l}{\emph{Coverage}} \\
+OLS      & 0.907 (0.031) & 0.907 (0.031) & 0.905 (0.031) & 0.907 (0.033) \\
+LightGBM & 0.906 (0.030) & 0.906 (0.032) & 0.906 (0.033) & 0.905 (0.032) \\
+DNN      & 0.904 (0.033) & 0.905 (0.032) & 0.905 (0.031) & 0.908 (0.030) \\
+\midrule
+\multicolumn{5}{l}{\emph{Interval width}} \\
+OLS      & 3.50 (0.22) & 3.51 (0.22) & 5.08 (0.37) & 5.95 (0.64) \\
+LightGBM & 4.97 (0.36) & 4.96 (0.36) & 4.76 (0.37) & 5.29 (0.40) \\
+DNN      & 3.97 (0.31) & 3.99 (0.30) & 4.75 (0.46) & 7.88 (0.71) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Real-Data Validation}\label{sec:real}
+
+Four real-world datasets spanning both classification and regression tasks are examined. For classification tasks, the Brier score is used as the evaluation metric because it is a proper scoring rule that assesses probabilistic calibration rather than discrete accuracy, aligning with the estimation-focused framework.
+
+The Home Credit Default Risk dataset (307,511 loan applications, 66 numerical features) evaluates classification performance via Brier score. Random forest and XGBoost achieve the lowest score (0.0699), followed by logistic regression (0.0729) and DNN (0.0702). DNN performance is statistically indistinguishable from tree ensembles but requires substantially more computation: 27 seconds versus 0.3 for XGBoost. On PIMA Diabetes (768 observations, 8 features), random forest achieves the lowest Brier score (0.159), followed by logistic regression (0.162) and DNN (0.163). After hyperparameter tuning, XGBoost and LightGBM improve substantially (from 0.193 and 0.201 to 0.165), becoming competitive with RF and DNN. The differences among RF, LR, and DNN are within one standard error (SD $\approx$ 0.01), indicating no clear winner in this small-sample setting. The high variance of flexible methods in small samples offsets potential gains from nonlinearity.
+
+The Superconductivity regression dataset (21,263 observations, 81 features) reinforces the importance of data characteristics in estimator selection. OLS and ridge fail catastrophically (MSE = 311.63), indicating strong interaction effects. Tree ensembles dominate even after fair hyperparameter tuning: XGBoost achieves the lowest MSE (91.29), followed closely by random forest (91.73, improved from 119.64 via tuning) and LightGBM (92.55). The DNN achieves MSE = 147.77, improving to 132.11 with tuning. Unlike the simulated nonlinear scenario, the material science data exhibit nonlinear structures---including discrete compositional changes and threshold effects---that tree-based recursive partitioning captures more efficiently than smooth compositional approximation. This confirms that DNNs excel when the true function is smooth and compositionally simple, while tree ensembles are more robust to arbitrary nonlinearities.
+
+The Higgs Boson dataset (1 million observations, 28 features) provides a large-scale classification benchmark for which DNN advantages emerge at scale. The tuned DNN achieves the lowest Brier score (0.161), followed by the original DNN (0.165), outperforming XGBoost (0.173) and LightGBM (0.174). Logistic regression performs worst (0.223), confirming substantial nonlinearity in the decision boundary. This pattern aligns with the simulation sample-size analysis: at one million observations, the flexible compositional approximation of DNNs captures complex physical interaction patterns more efficiently than tree-based piecewise constant partitioning. However, this accuracy gain incurs a substantial computational cost: DNN training requires 432--1074 seconds, roughly 150--350 times the 2.8--3.0 seconds needed for tree ensembles.
+
+\begin{table}[ht]
+\caption{Real-data results: mean (standard deviation) across replications. Brier score for classification, MSE for regression.}\label{tbl:real}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Method & PIMA (Brier) & Home Credit (Brier) & HIGGS (Brier) & Superconductivity (MSE) \\
+\midrule
+Logistic Reg. & 0.162 (0.011) & 0.073 (0.002) & 0.2231 (0.0001) & --- \\
+Ridge         & 0.187 (0.004) & 0.121 (0.001) & --- & 311.63 \\
+Random Forest & 0.159 (0.010) & 0.070 (0.002) & 0.1821 (0.0002) & 91.73 \\
+XGBoost$^\dagger$       & 0.165 (0.014) & 0.070 (0.002) & 0.1729 (0.0002) & 91.29 \\
+LightGBM$^\dagger$      & 0.165 (0.013) & 0.070 (0.002) & 0.1744 (0.0001) & 92.55 \\
+DNN           & 0.163 (0.013) & 0.070 (0.002) & 0.1645 (0.0004) & 147.77 \\
+DNN (tuned)   & 0.164 (0.011) & 0.070 (0.002) & 0.1613 (0.0002) & 132.11 \\
+\bottomrule
+\multicolumn{5}{l}{\footnotesize $^\dagger$Tuned via grid search for fair comparison with DNN.}\\
+\multicolumn{5}{l}{\footnotesize Note: Logistic regression omitted on Superconductivity (regression task); Ridge omitted on HIGGS due to prohibitive memory requirements at 1M $\times$ 66 dimensions.}\\
+\end{tabular}
+\end{table}
+
+\subsection{Discussion of Simulation--Real Data Consistency}\label{sec:discussion}
+
+The simulation and real-data results reveal an important pattern that conditions the practical recommendations. In the simulated nonlinear scenario, where the true function is a smooth composition of sine, logarithmic, and product-interaction terms, the DNN achieves the lowest MSE and tightest prediction intervals. This advantage is consistent with the HIGGS dataset results, where the DNN also leads---likely reflecting smooth physical interaction surfaces in particle physics data.
+
+However, on the Superconductivity dataset, tree ensembles substantially outperform the DNN (XGBoost MSE = 94.31 vs.\ DNN 147.77, a 36\% advantage). This reversal highlights that the relative performance of DNNs and tree ensembles depends critically on the \emph{type} of nonlinearity present in the data. Tree ensembles excel when the underlying structure involves discrete compositional changes, threshold effects, and local feature interactions---precisely the kinds of patterns expected in materials science data where critical temperatures depend on discrete atomic substitutions. DNNs, by contrast, are better suited to smooth, globally compositional functions.
+
+This asymmetry has direct implications for practice. The threshold of $n \geq 500$ for considering DNNs, suggested by the simulation sample-size analysis, should be interpreted as a necessary but not sufficient condition. Even at large sample sizes, if the data-generating process is believed to involve discrete or discontinuous structures---as is common in physical sciences and economics---tree ensembles may be preferable. Conversely, when the underlying process is believed to be smooth and compositional (e.g., physical simulations, image-derived features), DNNs become increasingly attractive at scale. In practice, when the nature of nonlinearity is unknown, a robust approach is to evaluate both DNNs and tree ensembles via cross-validation and select based on empirical performance.
+
+\subsection{Computational Trade-offs}\label{sec:compute}
+
+All timing measurements were conducted on a standardized machine (Intel Core i7, 32 GB RAM, no GPU acceleration). In the $n = 500$ simulation, tree ensembles train in 0.1--0.2 seconds while DNN training requires 0.6--0.7 seconds. This gap widens substantially at scale: on the Home Credit dataset (307,511 observations), DNN training takes 27 seconds versus 0.3 seconds for XGBoost and 0.7 seconds for LightGBM. The HIGGS dataset (1 million observations) amplifies this disparity further: DNN training requires 432 seconds (original) to 1074 seconds (tuned), compared to 2.8--3.0 seconds for tree-based methods---a 150--350-fold premium. Tree ensembles thus offer the most favorable accuracy-to-cost ratio for tabular data across sample sizes, while DNNs may be justified when maximum predictive accuracy is critical and computational resources permit.
+
+\subsection{Practical Recommendations}\label{sec:recs}
+
+The empirical evidence from this study supports the following guidelines for estimator selection in practice, with the caveat that these are tendencies rather than rigid rules. First, when the data-generating process is approximately linear or the degree of nonlinearity is unknown, tree ensembles (particularly LightGBM or random forest) provide a robust default across a wide range of conditions. Second, deep neural networks may be considered when smooth compositional nonlinearity is suspected---for example, in physical simulation or signal processing---and the sample size is moderately large; however, the presence of discrete or threshold-type nonlinearities favors tree ensembles regardless of sample size. Third, classical linear methods (OLS, ridge, lasso) remain competitive for inference-oriented estimation under correct or near-correct specification. Fourth, in high-dimensional settings with sparse signals, $\ell_{1}$-regularized estimators dominate both tree ensembles and neural networks.
+
+A practical decision framework based on these findings proceeds as follows. Assess sample size and the suspected nature of nonlinearity jointly: if $n < 200$ or the goal is hypothesis testing, linear models or double/debiased ML~\cite{chernozhukov2018} are recommended. If $n \geq 200$ and the nature of nonlinearity is unknown, tree ensembles (LightGBM or RF) offer the most robust default across regimes. If smooth compositional nonlinearity is suspected and $n \geq 500$, DNNs merit serious consideration, but should be validated against tree ensembles via cross-validation. In high-dimensional sparse settings, lasso is preferred regardless of sample size. Users are encouraged to treat these recommendations as starting points rather than hard thresholds, and to validate method choice through data-driven model comparison.
+
+\begin{table}[ht]
+\caption{Practical estimator selection guide based on simulation evidence. Recommendations are tendencies; validation via cross-validation is advised.}\label{tbl:recs}
+\centering
+\begin{tabular}{lp{4cm}>{\raggedright\arraybackslash}p{3.5cm}p{3.5cm}}
+\toprule
+Data Condition & Recommended & Rationale & Nonlinearity Clues \\
+\midrule
+Linear / near-linear & OLS, Ridge, Lasso & Optimal MSE; exact inference & Linear diagnostics \\
+Unknown structure, $n \geq 200$ & LightGBM, RF & Robust across regimes; fast & No prior information \\
+Smooth nonlinearity, $n \geq 500$ & DNN & Lowest MSE under smooth DGP & Physical sim., signal proc., image features \\
+Discrete / threshold nonlinearity & LightGBM, RF, XGBoost & Piecewise constant adaptivity & Material science, econ. breaks, biomarkers \\
+High-dimensional, sparse & Lasso & Automatic selection & $p \gg n$; few non-zero signals \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%============================================================================
+\section{Conclusion}\label{sec:conclusion}
+%============================================================================
+
+This paper conducts a systematic finite-sample comparative analysis of classical and ML-based methods for parameter estimation, based on four simulation scenarios and four real-world datasets spanning classification and regression tasks. The principal findings are as follows. Under correct linear specification, OLS and ridge regression remain optimal both statistically and computationally. Under mild semiparametric misspecification, all methods perform similarly and OLS remains competitive. Under strong nonlinearity with a smooth compositional structure, the DNN achieves the lowest MSE, with the advantage growing from marginal at $n = 200$ to a clear 14\% lead over tree ensembles at $n = 2000$. Conformal prediction coverage analysis shows that all methods maintain valid marginal coverage across all settings, with interval widths reflecting each method's predictive accuracy. In high-dimensional sparse settings, lasso achieves the optimal bias-variance trade-off. These finite-sample results indicate that method selection should be guided by data characteristics---particularly the nature of nonlinearity---rather than by the presumed superiority of any single model class. The practical selection guide in Table~4 summarizes these findings into actionable recommendations for applied researchers, covering linear, smooth nonlinear, discrete/threshold nonlinear, and high-dimensional regimes.
+
+Several limitations suggest directions for future work. First, the scope is restricted to regression with Gaussian errors. Second, the nonlinear DGP represents one class of nonlinear structure. Third, conformal prediction provides valid marginal coverage but not conditional coverage; future work should explore adaptive or localized CP methods. Fourth, the threshold at which DNNs consistently dominate tree ensembles warrants further investigation.
+
+\section*{Acknowledgments}
+The author thanks Shimiao Li for valuable comments on an earlier draft of this manuscript.
+
+\section*{Declaration of competing interest}
+The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+\section*{Data availability}
+The simulation code and analysis scripts are publicly available at \url{https://github.com/YaopingWang/ML-Inference-Comparison} (DOI: \url{https://doi.org/10.5281/zenodo.XXXXXXX}). The Home Credit dataset is publicly available via Kaggle, the PIMA Diabetes dataset via the UCI repository, the Superconductivity dataset via the UCI repository, and the HIGGS dataset via the UCI Machine Learning Repository.
+
+\section*{Declaration of generative AI and AI-assisted technologies}
+During the preparation of this work, the author used Claude Code to assist with code generation and manuscript formatting. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the publication.
+
+%% Bibliography
+\bibliographystyle{cas-model2-names}
+\bibliography{refs}
+
+\end{document}

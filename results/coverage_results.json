@@ -1,0 +1,86 @@
+{
+  "linear": {
+    "ols": {
+      "coverage_mean": 0.9530666666666666,
+      "coverage_sd": 0.055872235203781366,
+      "ci_width_mean": 0.6895250478085636,
+      "ci_width_sd": 0.03132450646066855
+    },
+    "lasso": {
+      "coverage_mean": 0.9468,
+      "coverage_sd": 0.06003687755593779,
+      "ci_width_mean": 0.6409688228574582,
+      "ci_width_sd": 0.030857211228982433
+    },
+    "rf": {
+      "coverage_mean": 0.7472,
+      "coverage_sd": 0.044378974000458066,
+      "ci_width_mean": 1.9804453004308344,
+      "ci_width_sd": 0.06918918339753725
+    },
+    "xgboost": {
+      "coverage_mean": 0.8920000000000001,
+      "coverage_sd": 0.034123957045519265,
+      "ci_width_mean": 2.5881215051028565,
+      "ci_width_sd": 0.0828114745289355
+    },
+    "lightgbm": {
+      "coverage_mean": 0.9013333333333332,
+      "coverage_sd": 0.03351948023993743,
+      "ci_width_mean": 2.148622013031028,
+      "ci_width_sd": 0.07205943811867152
+    },
+    "dnn": {
+      "coverage_mean": 0.9694666666666666,
+      "coverage_sd": 0.020616713823713252,
+      "ci_width_mean": 2.1037633764673176,
+      "ci_width_sd": 0.14351148577156
+    }
+  },
+  "semiparametric": {
+    "ols": {
+      "coverage_mean": 0.9394666666666666,
+      "coverage_sd": 0.05623506221408689,
+      "ci_width_mean": 0.6916172056314716,
+      "ci_width_sd": 0.030982974058254564
+    },
+    "lasso": {
+      "coverage_mean": 0.9265333333333332,
+      "coverage_sd": 0.06067018304827432,
+      "ci_width_mean": 0.6434051704978304,
+      "ci_width_sd": 0.031412147314748035
+    },
+    "rf": {
+      "coverage_mean": 0.7486666666666667,
+      "coverage_sd": 0.04153178167246007,
+      "ci_width_mean": 2.0104752882911714,
+      "ci_width_sd": 0.06904098068978415
+    },
+    "xgboost": {
+      "coverage_mean": 0.8904000000000001,
+      "coverage_sd": 0.033257513770909304,
+      "ci_width_mean": 2.617714764612554,
+      "ci_width_sd": 0.08199729406285126
+    },
+    "lightgbm": {
+      "coverage_mean": 0.8974666666666667,
+      "coverage_sd": 0.03341031111631391,
+      "ci_width_mean": 2.165031891145881,
+      "ci_width_sd": 0.06776565933469957
+    },
+    "dnn": {
+      "coverage_mean": 0.9718666666666667,
+      "coverage_sd": 0.020365111779162365,
+      "ci_width_mean": 2.206116117411864,
+      "ci_width_sd": 0.13500394904351867
+    }
+  },
+  "config": {
+    "n_reps": 50,
+    "n": 500,
+    "p": 10,
+    "sigma": 1.0,
+    "b_bootstrap": 200,
+    "mc_dropout_passes": 500
+  }
+}

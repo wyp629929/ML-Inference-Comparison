@@ -1,0 +1,28 @@
+{
+  "best_lgb_params": {
+    "max_depth": 9,
+    "learning_rate": 0.1,
+    "n_estimators": 100
+  },
+  "best_xgb_params": {
+    "max_depth": 3,
+    "learning_rate": 0.1,
+    "n_estimators": 200
+  },
+  "lightgbm_default": {
+    "mean": 1.7025027685881684,
+    "sd": 0.22527536333012185
+  },
+  "xgboost_default": {
+    "mean": 1.9081580239969498,
+    "sd": 0.3129237070201752
+  },
+  "lightgbm_tuned": {
+    "mean": 1.7226080478011578,
+    "sd": 0.2742046781980972
+  },
+  "xgboost_tuned": {
+    "mean": 1.8963450919428722,
+    "sd": 0.3205872380452451
+  }
+}
