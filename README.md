@@ -2,7 +2,7 @@
 
 Comparing classical and machine learning methods for statistical estimation on tabular data.
 
-**Paper:** *Machine Learning for Estimation: Comparing Tree Ensembles and Deep Learning on Tabular Data* — submitted to *Computational Statistics & Data Analysis* (CSDA).
+**Paper:** *Machine Learning for Estimation: Comparing Tree Ensembles and Deep Learning on Tabular Data* 
 
 ## Repository Structure
 
